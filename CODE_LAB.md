@@ -145,10 +145,16 @@ cd ../../02-docker/develop
 
 **Nhiệm vụ:** Đọc `Dockerfile` và trả lời:
 
-1. Base image là gì?
+1. Base image là gì? 
+  Là image của hệ điều hành mà ứng dụng sẽ chạy trên đó
 2. Working directory là gì?
+  Là vị trí lưu của ứng dụng trên hệ điều hành của base image.
 3. Tại sao COPY requirements.txt trước?
+  Sử dụng lớp cache của Docker, vì requirements.txt ít khi thay đổi, và khi requirements.py không đổi, việc cài dependency cũng lại lấy một lớp cache khác, và build sẽ rất nhanh. So với copy toàn bộ `COPY . .`, vì không lần nào nội dung copy giống nhau nên lớp cache sẽ không được sử dụng, phải lặp lại toàn bộ quá trình dù cho chùng ta không đổi requirements.txt
 4. CMD vs ENTRYPOINT khác nhau thế nào?
+  - CMD là lệnh chạy mặc định trong docker, và các tham số truyền vào `docker run` sẽ thay đổi câu lệnh gốc đó. Ở đây `CMD ["python", "app.py"]` sẽ chạy lệnh `docker run python app.py`.
+  - ENTRYPOINT là một executable cố định. Các hàm truyền vào docker run sẽ đươc chèn sau nó, và nó chi có thể bị thay bằng --entrypoint.
+  - Chúng thường được dùng chung: ENTRYPOINT ["python"] + CMD ["app.py"]
 
 ###  Exercise 2.2: Build và run
 
@@ -169,6 +175,10 @@ curl http://localhost:8000/ask -X POST \
 ```bash
 docker images my-agent:develop
 ```
+```
+IMAGE              ID             DISK USAGE   CONTENT SIZE   EXTRA
+my-agent:develop   e5f5d260f605       1.67GB          415MB        
+```
 
 ###  Exercise 2.3: Multi-stage build
 
@@ -178,8 +188,17 @@ cd ../production
 
 **Nhiệm vụ:** Đọc `Dockerfile` và tìm:
 - Stage 1 làm gì?
+  Stage 1 bắt đầu từ base image slim, vốn nhẹ hơn, sau đó install thêm các build tool cho OS và sau đó xoá luôn apt cache nên cache không được lưu vào cache layer của Docker. Sau đó `pip install --user --no-cache-dir` được chạy và sẽ lưu các packages vào `/root/.local`, một thư mục tiện để copy vào bước sau. Quan trọng nhất là, bước này là thuộc về `builder` (lưu ý base image được nạp vào với tên `builder`) và không thuộc về image `runtime` nên không ảnh hưởng tới dung lượng của `runtime`
 - Stage 2 làm gì?
+  Stage 2 cũng bắt đầu từ base image slim, cũng là bản nhẹ. Lần này không cần phải cài các build tool nên đã nhẹ hơn, chỉ việc copy các package đã cài đặt từ `builder` sang. Cũng chỉ copy các file cần thiết để chạy được cho app là main.py và utils/mock_llm.py, không phải cả repo. Ngoài ra, stage này còn tạo một non-root user `appuser`, chown thư mục /app, nhờ đó, nếu có người xâm nhập vào thì họ cũng chỉ sở hữu một thư mục và không có quyền hạn với container. Chạy HEALTHCHECK để bản thân Docker chạy healthcheck trên image và tự động khởi động lại nếu image không còn phản hồi. CMD cũng chạy uvicorn với 2 workers, khác so với develop chạy trực tiếp.
 - Tại sao image nhỏ hơn?
+  Để kiểm chứng câu hỏi này, tôi đã build image production với tên advanced như hướng dẫn phía dưới, đây là kết quả của `docker images my-agent`:
+  ```
+  IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+  my-agent:advanced   e6b83ab7555a        265MB         57.5MB        
+  my-agent:develop    e5f5d260f605       1.67GB          415MB        
+  ```
+  Từ việc so sánh 2 Dockerfile, ta có thể thấy việc đổi base image đã góp một phần lớn vào việc giảm dung lượng (~1 GB). Thực hiện multi-stage đã cách ly build tools nên góp một phần tương đối vào việc giảm dung lượng. Cuối cùng là việc chỉ copy những file cần chạy vào app thay vì cả repo, pip install --no-cache-dir sẽ skip việc lưu cache vào image.
 
 Build và so sánh:
 ```bash
@@ -196,6 +215,30 @@ docker compose up
 ```
 
 Services nào được start? Chúng communicate thế nào?
+  - Compose chạy nhiều container, mỗi container một service và kết nối chúng vào một mạng riêng. Mỗi container sẽ chạy một process, compose chỉ khởi động và kết nối chúng dụa theo mô tả trong file YAML.
+  - Các service này communicate qua mạng riêng internal, với tên service trở thành IP của chúng trong mạng riêng đó, vì vậy nginx có thể gọi server agent:8000 và agent có thể dùng env var REDIS_URL=redis://redis:6379/0. nginx là dịch vu duy nhất publish port 80 ra ngoài, nên chỉ dịch vụ đó tiếp nhận incoming request và forward các request tới các dịch vụ đích. Nhờ đó mà chỉ cần quản lý rate-limit ở một chỗ (trên nginx).
+  - `depends_on` với `condition: service_healthy` tạo điều kiện để agent chỉ được khởi động sau khi cả redis và qdrant đã up và healthy. nginx lại đợi agent start. Hệ thống khởi động có thứ tự.
+  - `restart: unless-stopped` sẽ tự khởi động lại các dịch vụ nếu chúng sập, thực hiện bởi compose orchestrator.
+  - Sơ đồ architecture có thể hiểu như sau (nhờ AI vẽ)
+               Mac (curl http://localhost/...)
+                         │  :80
+┌────────────────────────┼─────────── network "internal" (bridge) ───┐
+│                        ▼                                           │
+│                  ┌───────────┐                                     │
+│                  │   nginx   │  rate limit 10 r/s, security headers│
+│                  └─────┬─────┘                                     │
+│                        │ proxy_pass http://agent:8000              │
+│                        ▼                                           │
+│                  ┌───────────┐                                     │
+│                  │   agent   │  FastAPI :8000                      │
+│                  └──┬─────┬──┘                                     │
+│   redis://redis:6379│     │http://qdrant:6333                      │
+│                     ▼     ▼                                        │
+│              ┌───────┐  ┌────────┐                                 │
+│              │ redis │  │ qdrant │                                 │
+│              └───┬───┘  └───┬────┘                                 │
+└──────────────────┼──────────┼──────────────────────────────────────┘
+              redis_data   qdrant_data   (volumes: restart không làm mất dữ liệu)
 
 Test:
 ```bash
@@ -210,10 +253,10 @@ curl http://localhost/ask -X POST \
 
 ###  Checkpoint 2
 
-- [ ] Hiểu cấu trúc Dockerfile
-- [ ] Biết lợi ích của multi-stage builds
-- [ ] Hiểu Docker Compose orchestration
-- [ ] Biết cách debug container (`docker logs`, `docker exec`)
+- [x] Hiểu cấu trúc Dockerfile
+- [x] Biết lợi ích của multi-stage builds
+- [x] Hiểu Docker Compose orchestration
+- [x] Biết cách debug container (`docker logs`, `docker exec`)
 
 ---
 
