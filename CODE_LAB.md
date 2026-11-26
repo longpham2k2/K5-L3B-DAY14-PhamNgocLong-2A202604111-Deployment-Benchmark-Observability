@@ -550,15 +550,22 @@ cd ../../05-scaling-reliability/develop
 @app.get("/health")
 def health():
     """Liveness probe — container còn sống không?"""
-    # TODO: Return 200 nếu process OK
-    pass
+    return {"status": "ok"}
 
 @app.get("/ready")
 def ready():
     """Readiness probe — sẵn sàng nhận traffic không?"""
-    # TODO: Check database connection, Redis, etc.
-    # Return 200 nếu OK, 503 nếu chưa ready
-    pass
+    try:
+        # Check Redis
+        r.ping()
+        # Check database
+        db.execute("SELECT 1")
+        return {"status": "ready"}
+    except:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not ready"}
+        )
 ```
 
 <details>
@@ -594,14 +601,21 @@ def ready():
 import signal
 import sys
 
-def shutdown_handler(signum, frame):
+# Ý tưởng : Lưu một biến toàn cục state để biết app còn nhận request hay không,
+# mỗi hàm sẽ check giá trị này một lân để dừng sớm nếu không còn nhận request
+# state {"accepting": True, "in_flight": 0}
+async def shutdown_handler(signum, frame):
     """Handle SIGTERM from container orchestrator"""
-    # TODO:
+    
     # 1. Stop accepting new requests
+    state["accepting"] = False # Không còn nhận request nữa
     # 2. Finish current requests
+    while (state["in_flight"] > 0): # Mỗi request đến, nếu không bị từ chối sớm thì tăng counter này, xong thì trừ counter
+      await asyncio.sleep(5) # Đợi các request dang dở resolve để counter về 0
     # 3. Close connections
+    await redis.aclose()
     # 4. Exit
-    pass
+    sys.exit()
 
 signal.signal(signal.SIGTERM, shutdown_handler)
 ```
@@ -686,16 +700,19 @@ python test_stateless.py
 
 Script này:
 1. Gọi API để tạo conversation
+  Các request được chia đều giữa 3 agent (instance)
 2. Kill random instance
+  Một agent bất kỳ bị kill, các agent còn lại vẫn hoạt động bình thường
 3. Gọi tiếp — conversation vẫn còn không?
+  Còn, lịch sử 10 messages còn nguyên
 
 ###  Checkpoint 5
 
-- [ ] Implement health và readiness checks
-- [ ] Implement graceful shutdown
-- [ ] Refactor code thành stateless
-- [ ] Hiểu load balancing với Nginx
-- [ ] Test stateless design
+- [x] Implement health và readiness checks
+- [x] Implement graceful shutdown
+- [x] Refactor code thành stateless
+- [x] Hiểu load balancing với Nginx
+- [x] Test stateless design
 
 ---
 
