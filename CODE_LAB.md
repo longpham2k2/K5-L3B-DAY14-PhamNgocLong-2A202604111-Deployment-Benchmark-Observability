@@ -109,17 +109,17 @@ python app.py
 
 | Feature | Basic | Advanced | Tại sao quan trọng? |
 |---------|-------|----------|---------------------|
-| Config | Hardcode | Env vars | ... |
-| Health check |  |  | ... |
-| Logging | print() | JSON | ... |
-| Shutdown | Đột ngột | Graceful | ... |
+| Config | Hardcode | Env vars | Các giá trị secret bị lộ ngay khi đẩy code |
+| Health check |  | endpoint /health | Platform gọi endpoint định kỳ, restart app khi có vấn đề |
+| Logging | print() | JSON | Có cấu trúc, dễ parse và tìm vấn đề khi cần |
+| Shutdown | Đột ngột | Graceful | Cho phép các requests hiện tại hoàn thành |
 
 ###  Checkpoint 1
 
-- [ ] Hiểu tại sao hardcode secrets là nguy hiểm
-- [ ] Biết cách dùng environment variables
-- [ ] Hiểu vai trò của health check endpoint
-- [ ] Biết graceful shutdown là gì
+- [x] Hiểu tại sao hardcode secrets là nguy hiểm
+- [x] Biết cách dùng environment variables
+- [x] Hiểu vai trò của health check endpoint
+- [x] Biết graceful shutdown là gì
 
 ---
 
