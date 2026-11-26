@@ -384,8 +384,11 @@ cd ../../04-api-gateway/develop
 
 **Nhiệm vụ:** Đọc `app.py` và tìm:
 - API key được check ở đâu?
+  Check tại hàm `verify_api_key` dòng 39, trong đó có kiểm tra tồn tại và kiểm tra khớp.
 - Điều gì xảy ra nếu sai key?
+  Sai key thì trả `403 Invalid API key`
 - Làm sao rotate key?
+  Key dược nạp từ `os.getenv("AGENT_API_KEY")` nên chỉ cần thay env var với key đó (và có thể cần khởi động lại) là rotate thành công.
 
 Test:
 ```bash
@@ -433,8 +436,15 @@ curl http://localhost:8000/ask -X POST \
 
 **Nhiệm vụ:** Đọc `rate_limiter.py` và trả lời:
 - Algorithm nào được dùng? (Token bucket? Sliding window?)
+  Thuật toán được dùng là Sliding Window Log. Mỗi user có 1 queue 2 đầu để lưu các timestamps. Mỗi request sẽ đếm các request trong 1 khoảng thời gian (gọi là window). Khi quá limit trong window đó thì sẽ trả về 429
 - Limit là bao nhiêu requests/minute?
+  Người dùng thông thường có 10 request/window( = 60 giây) nghĩa là 10 requests/minute. Quản trị viên có 100 request/window nghĩa là 100 requests/minute
 - Làm sao bypass limit cho admin?
+  Trong app.py, dòng 138-142 đang check rate limit theo role cho user hiện tại và áp dụng bộ limit đó. Nếu muốn bypass qua limit này cho admin thì chỉ cần viết 
+  ```
+    if role != "admin":
+      rate_limiter_user.check(username)
+  ```
 
 Test:
 ```bash
@@ -449,12 +459,19 @@ done
 ```
 
 Quan sát response khi hit limit.
+```
+{"detail":{"error":"Rate limit exceeded","limit":100,"window_seconds":60,"retry_after_seconds":1}}
+```
 
 ###  Exercise 4.4: Cost guard
 
 **Nhiệm vụ:** Đọc `cost_guard.py` và implement logic:
 
 ```python
+import redis
+from datetime import datetime
+
+r = redis.Redis()
 def check_budget(user_id: str, estimated_cost: float) -> bool:
     """
     Return True nếu còn budget, False nếu vượt.
@@ -464,8 +481,16 @@ def check_budget(user_id: str, estimated_cost: float) -> bool:
     - Track spending trong Redis
     - Reset đầu tháng
     """
-    # TODO: Implement
-    pass
+    month_key = datetime.now().strftime("%Y-%m")
+    key = f"budget:{user_id}:{month_key}"
+    
+    current = float(r.get(key) or 0)
+    if (current + estimated_cost > 10):
+      return False
+    
+    r.incrbyfloat(key, estimated_cost)
+    r.expire(key, 32 * 24 * 3600)  # 32 days
+    return True
 ```
 
 <details>
@@ -494,10 +519,10 @@ def check_budget(user_id: str, estimated_cost: float) -> bool:
 
 ###  Checkpoint 4
 
-- [ ] Implement API key authentication
-- [ ] Hiểu JWT flow
-- [ ] Implement rate limiting
-- [ ] Implement cost guard với Redis
+- [x] Implement API key authentication
+- [x] Hiểu JWT flow
+- [x] Implement rate limiting
+- [x] Implement cost guard với Redis
 
 ---
 
