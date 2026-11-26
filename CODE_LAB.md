@@ -355,13 +355,14 @@ cd ../production-cloud-run
 **Yêu cầu:** GCP account (có free tier).
 
 **Nhiệm vụ:** Đọc `cloudbuild.yaml` và `service.yaml`. Hiểu CI/CD pipeline.
+  CI/CD Pipeline của `cloudbuild.yaml` trong bài này: Bắt đầu Cloud Build mỗi khi đẩy lên main. Kiểm tra code bằng `pytest` và dừng pipeline sớm, không có gì được deploy lên. Build lên Docker image có tag `:COMMIT_SHA` và `:latest`, với `--cache-from` để tái sử dụng các lớp cache của Docker. Push lên registry `gcr.io`. Cuối cùng là deploy bằng lệnh `gcloud run deploy` với SHA image, min/max instances, và các key bí mật thiết lập trong Secret Manager. `service.yaml` mô tả dịch vụ tương tự, với `/health` và `/ready` để probe liveness và startup lần lượt.
 
 ###  Checkpoint 3
 
-- [ ] Deploy thành công lên ít nhất 1 platform
-- [ ] Có public URL hoạt động
-- [ ] Hiểu cách set environment variables trên cloud
-- [ ] Biết cách xem logs
+- [x] Deploy thành công lên ít nhất 1 platform
+- [x] Có public URL hoạt động
+- [x] Hiểu cách set environment variables trên cloud
+- [x] Biết cách xem logs
 
 ---
 
