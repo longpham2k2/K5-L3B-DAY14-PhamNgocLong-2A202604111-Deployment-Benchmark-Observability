@@ -1,8 +1,22 @@
 # ============================================================
-# TODO (tiêu chí 12): cấu hình deploy Railway
-#   [build]  builder = "DOCKERFILE"
-#   [deploy] healthcheckPath = "/health"
-#   App phải lắng nghe theo biến PORT do Railway cấp (xử lý trong CMD của Dockerfile).
+# Railway — deploy agent Part 6 bằng Dockerfile (tiêu chí 12)
 #
-# Chỉ cần một trong hai file railway.toml / render.yaml, nhưng file nào có nội dung thì phải đúng.
+#   cd 06-lab-complete && railway link && railway up
+#
+# Biến môi trường đặt trên dashboard (Service → Variables), KHÔNG ghi ở đây:
+#   AGENT_API_KEY = <key ngẫu nhiên>
+#   REDIS_URL     = ${{Redis.REDIS_URL}}     (reference tới service Redis trong project)
+#   ENVIRONMENT=production, RATE_LIMIT_PER_MINUTE, DAILY_BUDGET_USD, MONTHLY_BUDGET_USD
+# PORT do Railway tự cấp → CMD trong Dockerfile đọc ${PORT:-8000}.
 # ============================================================
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+# Không đặt startCommand: nó sẽ ghi đè CMD của Dockerfile (mất `exec` → uvicorn không là PID 1)
+healthcheckPath = "/health"     # Railway chỉ chuyển traffic sang bản deploy mới khi /health trả 200
+healthcheckTimeout = 60         # giây chờ bản mới healthy trước khi coi deploy là fail
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3

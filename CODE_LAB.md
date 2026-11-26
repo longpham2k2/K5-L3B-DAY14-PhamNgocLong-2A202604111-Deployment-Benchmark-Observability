@@ -725,25 +725,25 @@ Tự xây một production-ready AI agent từ **bản khung** trong `06-lab-com
 ###  Requirements
 
 **Bắt buộc — 12 tiêu chí được script chấm tự động:**
-- [ ] Dockerfile (multi-stage, < 500 MB)
-- [ ] docker-compose.yml (agent + redis)
-- [ ] .dockerignore
-- [ ] Health check endpoint (`GET /health`)
-- [ ] Readiness endpoint (`GET /ready`)
-- [ ] API Key authentication
-- [ ] Rate limiting
-- [ ] Cost guard
-- [ ] Config từ environment variables
-- [ ] Structured logging
-- [ ] Graceful shutdown
-- [ ] Public URL ready (Railway / Render config)
+- [x] Dockerfile (multi-stage, < 500 MB)
+- [x] docker-compose.yml (agent + redis)
+- [x] .dockerignore
+- [x] Health check endpoint (`GET /health`)
+- [x] Readiness endpoint (`GET /ready`)
+- [x] API Key authentication
+- [x] Rate limiting
+- [x] Cost guard
+- [x] Config từ environment variables
+- [x] Structured logging
+- [x] Graceful shutdown
+- [x] Public URL ready (Railway / Render config)
 
 Quy ước chi tiết mà script chấm dựa vào (endpoint, header, mã lỗi, biến môi trường...) nằm ở mục **Hợp đồng** trong [06-lab-complete/README.md](06-lab-complete/README.md).
 
 **Mở rộng (không chấm tự động, khuyến khích làm thêm):**
-- [ ] Lưu conversation history trong Redis
-- [ ] Streaming responses
-- [ ] Nginx load balancer + scale 3 instance (như sơ đồ dưới)
+- [x] Lưu conversation history trong Redis
+- [x] Streaming responses
+- [x] Nginx load balancer + scale 3 instance (như sơ đồ dưới)
 
 ### 🏗 Architecture
 

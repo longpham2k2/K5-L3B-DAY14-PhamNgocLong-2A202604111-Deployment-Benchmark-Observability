@@ -7,9 +7,24 @@ Yêu cầu:
   • redis_healthy() dùng cho GET /ready: Redis không kết nối được → False
 """
 
-r = None  # TODO: tạo client, vd redis.from_url(settings.redis_url, decode_responses=True)
+import redis
+
+from app.config import settings
+
+# tạo client, vd redis.from_url(settings.redis_url, decode_responses=True)
+r = redis.from_url(
+    settings.redis_url,
+    decode_responses=True,
+    socket_connect_timeout=1,   # mở TCP tới Redis tối đa 1s
+    socket_timeout=2,           # mỗi lệnh tối đa 2s
+    health_check_interval=30,   # tự ping lại connection đã idle lâu
+)
 
 
 def redis_healthy() -> bool:
-    # TODO: ping Redis; lỗi kết nối → False
-    return False
+    """True nếu Redis trả lời PING; mọi lỗi kết nối/timeout → False (không raise)."""
+    # ping Redis; lỗi kết nối → False
+    try:
+        return bool(r.ping())
+    except redis.RedisError:
+        return False

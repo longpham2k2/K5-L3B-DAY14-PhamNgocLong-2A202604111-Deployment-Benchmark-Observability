@@ -1,12 +1,58 @@
 # ============================================================
-# TODO (tiêu chí 2): chạy agent + redis bằng một lệnh `docker compose up`
+# (tiêu chí 2): chạy agent + redis bằng một lệnh `docker compose up`
 #   • service agent: build từ Dockerfile, map port 8000, đọc thêm env từ .env
 #     (dùng `required: false` để không có file .env vẫn chạy được)
 #   • service redis: image redis:7-alpine, có healthcheck
 #   • agent có REDIS_URL=redis://redis:6379/0 và depends_on redis
+# Mở rộng: Nginx load balancer trước N agent
+#   docker compose -p k5-day14-final up -d --build --scale agent=3
+#   Client luôn gọi http://localhost:8000 (Nginx), không gọi thẳng agent.
 # ============================================================
 services:
   agent:
     build: .
+    # Không map port ra host: nhiều instance không thể cùng chiếm cổng 8000 của máy.
+    # Mọi request đi qua Nginx; agent chỉ lộ cổng 8000 trong network của compose.
+    expose:
+      - "8000"
+    # Secret (AGENT_API_KEY...) đặt trong .env — file nằm trong .gitignore.
+    # required: false → không có file .env vẫn chạy được.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Tên service "redis" = hostname trong network của compose (không phải localhost)
+      REDIS_URL: redis://redis:6379/0
+      PORT: "8000"
+    depends_on:
+      redis:
+        condition: service_healthy   # đợi Redis trả PONG rồi mới start agent
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # appendonly: ghi state (rate limit, budget) xuống đĩa → còn sau khi restart Redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    # Không map port ra ngoài: chỉ agent (trong network) cần nói chuyện với Redis
+
+  nginx:
+    image: nginx:alpine
     ports:
-      - "8000:8000"
+      - "8000:80"                    # cổng duy nhất mở ra host
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      agent:
+        condition: service_healthy   # dùng HEALTHCHECK trong Dockerfile (GET /health)
+    restart: unless-stopped
+
+volumes:
+  redis_data:
